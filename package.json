@@ -20,7 +20,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:e2e:cov": "jest --config ./test/jest-e2e.json --coverage",
     "test:isolation": "jest --config ./test/jest-isolation.json --runInBand --forceExit",
-    "org:create": "ts-node prisma/scripts/create-organization.ts"
+    "org:create": "ts-node prisma/scripts/create-organization.ts",
+    "test:provision": "ts-node prisma/scripts/provision-test-env.ts"
   },
   "prisma": {
     "seed": "node dist/prisma/seed.js"
