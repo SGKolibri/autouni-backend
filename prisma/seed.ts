@@ -92,7 +92,12 @@ async function hashPassword(password: string): Promise<string> {
 async function seedUsers() {
   console.log('🌱 Seeding users...');
 
-  const users = loadJSON<SeedUser[]>('users.json');
+  // Os usuários de demonstração têm senha pública (users.json). Num deploy
+  // exposto à internet, SEED_DEMO_USERS=false cria só o root do .env.
+  const users =
+    process.env.SEED_DEMO_USERS === 'false'
+      ? []
+      : loadJSON<SeedUser[]>('users.json');
 
   // Adicionar usuário root das variáveis de ambiente (se existir)
   const rootEmail = process.env.ROOT_EMAIL;

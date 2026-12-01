@@ -1,20 +1,41 @@
+# Blueprint do Render: API NestJS (Docker) + Postgres gerenciado.
+# Render → New → Blueprint → este repositório. Variáveis com `sync: false` são
+# pedidas no painel na criação; ver .env.production.example. O entrypoint.sh
+# aplica as migrações e roda o seed a cada deploy, como no Docker local.
 services:
   - type: web
-    name: autouni-api
+    name: autouni-api # URL: https://autouni-api.onrender.com
     env: docker
+    # Não use `free`: o serviço free dorme sem tráfego HTTP, e dormindo a API
+    # fica desconectada do broker (perde telemetria, comando demora a sair).
     plan: starter
     region: oregon
     dockerfilePath: ./Dockerfile
+    # Sem `branch`, o Render usa a branch padrão do repositório (main).
+    # branch: develop
     envVars:
       - key: NODE_ENV
         value: production
+      # Postgres do próprio Blueprint (conexão interna).
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: autouni-db
+          property: connectionString
       - key: JWT_SECRET
-        sync: false
+        generateValue: true
       - key: ROOT_EMAIL
         sync: false
       - key: ROOT_PASSWORD
+        sync: false
+      # Contas de demonstração do seed têm senha pública: não criar na nuvem.
+      - key: SEED_DEMO_USERS
+        value: 'false'
+      - key: APP_TIME_ZONE
+        value: America/Sao_Paulo
+      - key: APP_URL
+        sync: false
+      # Front no Vercel (CORS). Os localhost de dev continuam liberados.
+      - key: FRONTEND_ORIGIN
         sync: false
       - key: SMTP_HOST
         value: smtp.gmail.com
@@ -26,7 +47,23 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
-      # MQTT_URL não está definido - MQTT ficará desabilitado em produção
-      # Para habilitar, configure um broker MQTT externo (CloudMQTT, HiveMQ, etc)
+      # Broker Mosquitto no Fly com TLS (deploy/mqtt-fly/README.md):
+      # mqtts://<app>.fly.dev:8883. Usuário/senha = admin do broker (fly secrets).
+      - key: MQTT_URL
+        sync: false
+      - key: MQTT_PUBLIC_URL
+        sync: false
+      - key: MQTT_USERNAME
+        sync: false
+      - key: MQTT_PASSWORD
+        sync: false
     healthCheckPath: /api/health
     autoDeploy: true
+
+databases:
+  - name: autouni-db
+    databaseName: autounidb
+    user: autouni
+    region: oregon # a mesma da API (conexão interna)
+    # `free` expira 30 dias depois de criado. Para durar mais: basic-256mb.
+    plan: free
