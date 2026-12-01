@@ -20,15 +20,15 @@ certificado `*.fly.dev`, emitido pela Let's Encrypt. Do proxy até o
 Mosquitto é TCP simples na 1883, que não sai da máquina. Não há certificado
 para gerenciar nem renovar.
 
-Cadeia servida hoje (conferida em 01/12/2026):
+Cadeia servida pela 8883 do `autouni-mqtt` (conferida em 01/12/2026):
 
 ```
-*.fly.dev  ←  Let's Encrypt YE1  ←  ISRG Root YE  ←  ISRG Root X2
+*.fly.dev ← Let's Encrypt YE1 ← ISRG Root YE ← ISRG Root X2 ← ISRG Root X1
 ```
 
-- **ESP32:** precisa confiar na **ISRG Root X2**, não na X1, porque o
-  certificado é ECDSA. O firmware (Task 5) embute X1 e X2 juntas, para
-  continuar funcionando se a Let's Encrypt voltar a servir uma cadeia RSA (X1).
+- **ESP32:** a ISRG Root X2 sozinha já valida a cadeia. A X1 também valida,
+  porque a cadeia inclui a X2 assinada pela X1. O firmware (Task 5) embute as
+  duas, para continuar funcionando se o Fly mudar a cadeia servida.
   Ele também tem que conectar pelo **hostname** `<app>.fly.dev`, nunca pelo IP,
   porque o proxy escolhe o certificado pelo SNI.
 - **Backend (Node):** o Node já confia nas duas raízes, então basta
@@ -79,11 +79,16 @@ Confira:
 fly logs                      # deve aparecer "mosquitto version 2.0.20 running"
 fly ips list                  # v4 dedicado + v6
 
-# Admin conectando por TLS (precisa do mosquitto-clients instalado):
-mosquitto_sub -h <app>.fly.dev -p 8883 --capath /etc/ssl/certs \
+# Admin conectando por TLS (precisa do mosquitto-clients instalado).
+# --cafile é o bundle de CAs do sistema:
+#   Fedora/RHEL: /etc/pki/tls/certs/ca-bundle.crt
+#   Debian/Ubuntu: /etc/ssl/certs/ca-certificates.crt
+# Sem as opções de TLS o cliente fala MQTT puro com a 8883, e o proxy do Fly
+# derruba a conexão ("Error: Protocol error").
+mosquitto_sub -h <app>.fly.dev -p 8883 --cafile /etc/pki/tls/certs/ca-bundle.crt \
   -u autouni-backend -P '<senha>' -t '$SYS/broker/version' -C 1
 # Anônimo tem que ser recusado:
-mosquitto_sub -h <app>.fly.dev -p 8883 --capath /etc/ssl/certs -t '#' -C 1
+mosquitto_sub -h <app>.fly.dev -p 8883 --cafile /etc/pki/tls/certs/ca-bundle.crt -t '#' -C 1
 ```
 
 ## Hostname final
