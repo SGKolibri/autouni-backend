@@ -79,16 +79,20 @@ Confira:
 fly logs                      # deve aparecer "mosquitto version 2.0.20 running"
 fly ips list                  # v4 dedicado + v6
 
-# Admin conectando por TLS (precisa do mosquitto-clients instalado).
-# --cafile é o bundle de CAs do sistema:
-#   Fedora/RHEL: /etc/pki/tls/certs/ca-bundle.crt
-#   Debian/Ubuntu: /etc/ssl/certs/ca-certificates.crt
-# Sem as opções de TLS o cliente fala MQTT puro com a 8883, e o proxy do Fly
-# derruba a conexão ("Error: Protocol error").
-mosquitto_sub -h <app>.fly.dev -p 8883 --cafile /etc/pki/tls/certs/ca-bundle.crt \
+# Admin conectando por TLS (precisa do mosquitto-clients 2.x). Na porta 8883
+# o mosquitto_sub já liga o TLS sozinho com as CAs do sistema: não precisa de
+# opção nenhuma.
+mosquitto_sub -h <app>.fly.dev -p 8883 \
   -u autouni-backend -P '<senha>' -t '$SYS/broker/version' -C 1
-# Anônimo tem que ser recusado:
-mosquitto_sub -h <app>.fly.dev -p 8883 --cafile /etc/pki/tls/certs/ca-bundle.crt -t '#' -C 1
+# Anônimo tem que ser recusado ("not authorised"):
+mosquitto_sub -h <app>.fly.dev -p 8883 -t '#' -C 1
+
+# Se quiser apontar a CA explicitamente, use o ARQUIVO do bundle:
+#   Fedora/RHEL: --cafile /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+#   Debian/Ubuntu: --cafile /etc/ssl/certs/ca-certificates.crt
+# `--capath /etc/ssl/certs` NÃO funciona no Fedora (a pasta não tem os
+# certificados no formato que o --capath espera): a validação falha e o
+# cliente mostra "Error: Protocol error".
 ```
 
 ## Hostname final

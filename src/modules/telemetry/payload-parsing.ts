@@ -51,6 +51,34 @@ export function parseStatus(payload: unknown): DeviceStatus {
   return value as DeviceStatus;
 }
 
+/** Ajustes que o nó confirma junto com o estado no `/status`. */
+export interface StatusSettings {
+  temperature?: number; // ar-condicionado, °C
+  intensity?: number; // dimmer, 0-100
+}
+
+/**
+ * Lê `temperature` e `intensity` de um `/status` em JSON
+ * (`{"status":"ON","temperature":22}`). Valores ausentes, não numéricos ou fora
+ * da faixa do aparelho são ignorados: o estado em si continua valendo.
+ */
+export function parseStatusSettings(payload: unknown): StatusSettings {
+  if (typeof payload !== 'object' || payload === null) return {};
+  const { temperature, intensity } = payload as Record<string, unknown>;
+  const settings: StatusSettings = {};
+  if (
+    typeof temperature === 'number' &&
+    temperature >= 16 &&
+    temperature <= 30
+  ) {
+    settings.temperature = temperature;
+  }
+  if (typeof intensity === 'number' && intensity >= 0 && intensity <= 100) {
+    settings.intensity = intensity;
+  }
+  return settings;
+}
+
 export function parseBoolean(payload: unknown, field: string): boolean {
   const raw =
     typeof payload === 'object' && payload !== null

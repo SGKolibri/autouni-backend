@@ -6,6 +6,7 @@ import {
   parseEnergyPayload,
   parseSensorPayload,
   parseStatus,
+  parseStatusSettings,
 } from './payload-parsing';
 
 describe('parseEnergyPayload', () => {
@@ -172,5 +173,25 @@ describe('parseSensorPayload', () => {
     expect(() => parseSensorPayload({ kind: 'GAS_MQ2' }, null)).toThrow(
       /value/,
     );
+  });
+});
+
+describe('parseStatusSettings', () => {
+  it('reads temperature and intensity confirmed by the node', () => {
+    expect(parseStatusSettings({ status: 'ON', temperature: 22 })).toEqual({
+      temperature: 22,
+    });
+    expect(parseStatusSettings({ status: 'ON', intensity: 40 })).toEqual({
+      intensity: 40,
+    });
+  });
+
+  it('ignores missing, non-numeric and out-of-range values', () => {
+    expect(parseStatusSettings('ON')).toEqual({});
+    expect(parseStatusSettings({ status: 'OFF' })).toEqual({});
+    expect(
+      parseStatusSettings({ status: 'ON', temperature: '22', intensity: 150 }),
+    ).toEqual({});
+    expect(parseStatusSettings({ status: 'ON', temperature: 10 })).toEqual({});
   });
 });

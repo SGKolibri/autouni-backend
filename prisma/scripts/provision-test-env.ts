@@ -38,7 +38,8 @@ const NODE_NAME = 'ESP32 Teste IR';
 const IR_SLUG = 'ac-teste';
 const DEVICE = {
   name: 'Ar Condicionado Teste',
-  type: 'LIGHT',
+  // AC: a web e o app mostram o controle de temperatura (LIGHT mostraria dimmer).
+  type: 'AC',
   channel: 'IR',
   mqttTopic: `devices/${IR_SLUG}`,
 };
@@ -296,13 +297,17 @@ async function main() {
       step(`Device criado: ${DEVICE.name} (${DEVICE.mqttTopic}, canal IR)`);
     } else if (
       device.nodeId !== node!.id ||
-      device.channel !== DEVICE.channel
+      device.channel !== DEVICE.channel ||
+      device.type !== DEVICE.type
     ) {
       await api.request('PUT', `/devices/${device.id}`, {
         nodeId: node!.id,
         channel: DEVICE.channel,
+        type: DEVICE.type,
       });
-      step(`Device ${DEVICE.mqttTopic} religado ao nó no canal IR`);
+      step(
+        `Device ${DEVICE.mqttTopic} ajustado: nó, canal IR e tipo ${DEVICE.type}`,
+      );
     } else {
       step(`Device ${DEVICE.mqttTopic} já existe e está ligado ao nó`);
     }
