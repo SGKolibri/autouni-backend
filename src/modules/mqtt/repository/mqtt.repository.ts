@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Device, DeviceNode, DeviceStatus } from '@prisma/client';
+import { Device, DeviceNode, DeviceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service';
 import { IMqttRepository } from '../interfaces/mqtt.interface';
+import { StatusSettings } from '../../telemetry/payload-parsing';
 
 /**
  * Único caminho autorizado a escrever `lastSeen` e `online`: uma mensagem
@@ -23,14 +24,45 @@ export class MqttRepository implements IMqttRepository {
     return this.prisma.deviceNode.findFirst({ where: { mqttUsername } });
   }
 
-  async updateDeviceStatus(deviceId: string, status: DeviceStatus): Promise<Device> {
+  /**
+   * Grava o estado confirmado pelo nó. Ajustes que vieram junto
+   * (`temperature`, `intensity`) entram no `metadata`, mesclados ao que já
+   * existe, como faz o PUT /devices.
+   */
+  async updateDeviceStatus(
+    deviceId: string,
+    status: DeviceStatus,
+    settings: StatusSettings = {},
+  ): Promise<Device> {
+    let metadata: Prisma.InputJsonValue | undefined;
+    if (Object.keys(settings).length) {
+      const current = await this.prisma.device.findUnique({
+        where: { id: deviceId },
+        select: { metadata: true },
+      });
+      const base =
+        current?.metadata &&
+        typeof current.metadata === 'object' &&
+        !Array.isArray(current.metadata)
+          ? (current.metadata as Prisma.JsonObject)
+          : {};
+      metadata = { ...base, ...settings };
+    }
     return this.prisma.device.update({
       where: { id: deviceId },
-      data: { status, lastSeen: new Date(), online: true },
+      data: {
+        status,
+        lastSeen: new Date(),
+        online: true,
+        ...(metadata ? { metadata } : {}),
+      },
     });
   }
 
-  async updateDeviceOnlineStatus(deviceId: string, online: boolean): Promise<Device> {
+  async updateDeviceOnlineStatus(
+    deviceId: string,
+    online: boolean,
+  ): Promise<Device> {
     return this.prisma.device.update({
       where: { id: deviceId },
       data: {

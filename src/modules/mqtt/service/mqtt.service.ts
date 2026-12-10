@@ -1,4 +1,9 @@
-import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
 import { connect, MqttClient } from 'mqtt';
 import { Device } from '@prisma/client';
 import { MqttRepository } from '../repository/mqtt.repository';
@@ -11,6 +16,7 @@ import {
   InvalidPayloadError,
   parseBoolean,
   parseStatus,
+  parseStatusSettings,
 } from '../../telemetry/payload-parsing';
 
 import { INBOUND_SUBSCRIPTIONS, parseInboundTopic } from '../topics';
@@ -18,7 +24,9 @@ import { INBOUND_SUBSCRIPTIONS, parseInboundTopic } from '../topics';
 type MessageListener = (topic: string, payload: Buffer) => void;
 
 @Injectable()
-export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService {
+export class MqttService
+  implements OnModuleInit, OnModuleDestroy, IMqttService
+{
   private client: MqttClient;
   private readonly logger = new Logger(MqttService.name);
   private connected = false;
@@ -75,7 +83,9 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
       for (const listener of this.connectListeners) listener();
     });
 
-    this.client.on('message', (topic, payload) => this.handleMessage(topic, payload));
+    this.client.on('message', (topic, payload) =>
+      this.handleMessage(topic, payload),
+    );
 
     this.client.on('error', (err) => {
       this.connected = false;
@@ -102,7 +112,10 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
   private subscribeToDefaultTopics() {
     const topics = INBOUND_SUBSCRIPTIONS;
     this.client.subscribe(topics, { qos: 1 }, (err) => {
-      if (err) this.logger.error(`Failed to subscribe to device topics: ${err.message}`);
+      if (err)
+        this.logger.error(
+          `Failed to subscribe to device topics: ${err.message}`,
+        );
       else this.logger.debug(`Subscribed to ${topics.join(', ')}`);
     });
   }
@@ -124,18 +137,30 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
     if (!parsed) return;
     try {
       if (parsed.kind === 'node') {
-        await this.handleNodeOnline(parsed.organizationId, parsed.mqttUsername, this.parse(payload));
+        await this.handleNodeOnline(
+          parsed.organizationId,
+          parsed.mqttUsername,
+          this.parse(payload),
+        );
         return;
       }
       const key = `${parsed.organizationId}/${parsed.mqttTopic}`;
       await this.enqueue(key, () =>
-        this.handleDeviceMessage(parsed.organizationId, parsed.mqttTopic, parsed.suffix, this.parse(payload)),
+        this.handleDeviceMessage(
+          parsed.organizationId,
+          parsed.mqttTopic,
+          parsed.suffix,
+          this.parse(payload),
+        ),
       );
     } catch (err) {
       if (err instanceof InvalidPayloadError) {
         this.logger.warn(`Rejected MQTT message on ${topic}: ${err.message}`);
       } else {
-        this.logger.error(`Error handling MQTT message on ${topic}`, err as Error);
+        this.logger.error(
+          `Error handling MQTT message on ${topic}`,
+          err as Error,
+        );
       }
     }
   }
@@ -163,7 +188,9 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
     await TenantContext.runAsTenant(organizationId, async () => {
       const device = await this.mqttRepository.findDeviceByMqttTopic(mqttTopic);
       if (!device) {
-        this.logger.warn(`No device registered for org ${organizationId} ${mqttTopic}/${suffix}`);
+        this.logger.warn(
+          `No device registered for org ${organizationId} ${mqttTopic}/${suffix}`,
+        );
         return;
       }
       switch (suffix) {
@@ -181,18 +208,27 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
 
   private async handleStatus(device: Device, payload: unknown) {
     const status = parseStatus(payload);
-    const updated = await this.mqttRepository.updateDeviceStatus(device.id, status);
+    const settings = parseStatusSettings(payload);
+    const updated = await this.mqttRepository.updateDeviceStatus(
+      device.id,
+      status,
+      settings,
+    );
     await this.mqttRepository.touchNode(device.nodeId);
     this.realtime.emitToOrganization(device.organizationId, 'device:status', {
       deviceId: updated.id,
       status: updated.status,
+      ...settings,
       timestamp: new Date(),
     });
   }
 
   private async handleOnline(device: Device, payload: unknown) {
     const online = parseBoolean(payload, 'online');
-    const updated = await this.mqttRepository.updateDeviceOnlineStatus(device.id, online);
+    const updated = await this.mqttRepository.updateDeviceOnlineStatus(
+      device.id,
+      online,
+    );
     this.realtime.emitToOrganization(device.organizationId, 'device:online', {
       deviceId: updated.id,
       online: updated.online,
@@ -226,12 +262,18 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
     await this.mqttRepository.touchNode(device.nodeId);
   }
 
-  private async handleNodeOnline(organizationId: string, mqttUsername: string, payload: unknown) {
+  private async handleNodeOnline(
+    organizationId: string,
+    mqttUsername: string,
+    payload: unknown,
+  ) {
     const online = parseBoolean(payload, 'online');
     await TenantContext.runAsTenant(organizationId, async () => {
       const node = await this.mqttRepository.findNodeByUsername(mqttUsername);
       if (!node) {
-        this.logger.warn(`No node ${mqttUsername} registered in org ${organizationId}`);
+        this.logger.warn(
+          `No node ${mqttUsername} registered in org ${organizationId}`,
+        );
         return;
       }
       // O LWT do nó vale para todos os devices dele: se o ESP32 caiu, nenhum
@@ -252,21 +294,31 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
     });
   }
 
-  publish(topic: string, payload: any, options?: { qos?: 0 | 1 | 2; retain?: boolean }): void {
+  publish(
+    topic: string,
+    payload: any,
+    options?: { qos?: 0 | 1 | 2; retain?: boolean },
+  ): void {
     if (!this.client || !this.connected) {
       this.logger.warn(`Cannot publish to ${topic}: MQTT client not connected`);
       return;
     }
 
-    const message = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    const message =
+      typeof payload === 'string' ? payload : JSON.stringify(payload);
 
-    this.client.publish(topic, message, { qos: options?.qos ?? 0, retain: options?.retain ?? false }, (err) => {
-      if (err) {
-        this.logger.error(`Failed to publish to ${topic}: ${err.message}`);
-      } else {
-        this.logger.debug(`Published to ${topic}`);
-      }
-    });
+    this.client.publish(
+      topic,
+      message,
+      { qos: options?.qos ?? 0, retain: options?.retain ?? false },
+      (err) => {
+        if (err) {
+          this.logger.error(`Failed to publish to ${topic}: ${err.message}`);
+        } else {
+          this.logger.debug(`Published to ${topic}`);
+        }
+      },
+    );
   }
 
   subscribe(topic: string | string[], qos: 0 | 1 | 2 = 0): void {
@@ -284,8 +336,11 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
 
   subscribeAndWait(topic: string, qos: 0 | 1 | 2 = 1): Promise<void> {
     return new Promise((resolve, reject) => {
-      if (!this.client || !this.connected) return reject(new Error('MQTT client not connected'));
-      this.client.subscribe(topic, { qos }, (err) => (err ? reject(err) : resolve()));
+      if (!this.client || !this.connected)
+        return reject(new Error('MQTT client not connected'));
+      this.client.subscribe(topic, { qos }, (err) =>
+        err ? reject(err) : resolve(),
+      );
     });
   }
 
@@ -297,7 +352,9 @@ export class MqttService implements OnModuleInit, OnModuleDestroy, IMqttService 
 
     this.client.unsubscribe(topic, (err) => {
       if (err) {
-        this.logger.error(`Failed to unsubscribe from ${topic}: ${err.message}`);
+        this.logger.error(
+          `Failed to unsubscribe from ${topic}: ${err.message}`,
+        );
       }
     });
   }
