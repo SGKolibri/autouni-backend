@@ -24,6 +24,10 @@ import {
   sensorMet,
 } from '../automation-rules';
 
+// Mesma resolução do módulo de energia (energy-period.utils).
+const AUTOMATION_TIME_ZONE =
+  process.env.APP_TIME_ZONE ?? process.env.APP_TIMEZONE ?? process.env.TZ ?? 'America/Sao_Paulo';
+
 @Injectable()
 export class AutomationsService {
   private readonly logger = new Logger(AutomationsService.name);
@@ -206,6 +210,8 @@ export class AutomationsService {
     try {
       const interval = CronExpressionParser.parse(cronExpression, {
         currentDate: lastRunAt || new Date(now.getTime() - 60000),
+        // O horário do cron é o do campus, não o do servidor (UTC no Render).
+        tz: AUTOMATION_TIME_ZONE,
       });
       return interval.next().toDate() <= now;
     } catch (err) {
